@@ -1,0 +1,197 @@
+================================================================================
+RFID在庫管理システム ER図（ASCII形式）
+================================================================================
+
+【商品マスタ】
+products
+├── id (PK)                    : INT
+├── sku (UK)                   : VARCHAR(32)    商品SKUコード
+├── jan_code                   : VARCHAR(32)    JANコード
+├── name                       : VARCHAR(128)   商品名
+├── description                : VARCHAR(256)   商品説明
+├── price                      : DECIMAL(10,2)  単価
+├── category                   : VARCHAR(32)    カテゴリ
+├── supplier                   : VARCHAR(64)    仕入先
+├── min_stock                  : INT            最低在庫数
+├── max_stock                  : INT            最大在庫数
+├── is_active                  : BOOLEAN        有効フラグ
+├── created_at                 : DATETIME       登録日時
+└── updated_at                 : DATETIME       更新日時
+
+【倉庫マスタ】
+warehouses
+├── id (PK)                    : INT
+├── name                       : VARCHAR(64)    倉庫名
+├── address                    : VARCHAR(128)   住所
+├── phone                      : VARCHAR(32)    電話番号
+├── is_active                  : BOOLEAN        有効フラグ
+└── created_at                 : DATETIME       登録日時
+
+【ロケーションマスタ】
+locations
+├── id (PK)                    : INT
+├── warehouse_id (FK)          : INT            倉庫ID
+├── code (UK)                  : VARCHAR(32)    ロケーションコード
+├── description                : VARCHAR(128)   説明
+├── is_active                  : BOOLEAN        有効フラグ
+└── created_at                 : DATETIME       登録日時
+    └──→ warehouses.id
+
+【RFIDタグマスタ】
+rfid_tags
+├── id (PK)                    : INT
+├── product_id (FK)            : INT            商品ID
+├── epc_id (UK)                : VARCHAR(96)    EPC ID（一意）
+├── tag_type                   : VARCHAR(32)    タグタイプ
+├── tag_date                   : DATETIME       タグ発行日
+├── is_active                  : BOOLEAN        有効フラグ
+├── created_at                 : DATETIME       登録日時
+└── last_scan_at               : DATETIME       最終スキャン日時
+    └──→ products.id
+
+【在庫明細】
+inventory_items
+├── id (PK)                    : INT
+├── product_id (FK)            : INT            商品ID
+├── location_id (FK)           : INT            ロケーションID
+├── rfid_tag_id (FK, UK)       : INT            RFIDタグID（一意）
+├── quantity                   : INT            在庫数量
+├── lot_number                 : VARCHAR(32)    ロット番号
+├── expiry_date                : DATE           有効期限
+├── received_at                : DATETIME       入荷日時
+└── last_updated_at            : DATETIME       最終更新日時
+    ├──→ products.id
+    ├──→ locations.id
+    └──→ rfid_tags.id
+
+【入出庫トランザクション】
+inventory_transactions
+├── id (PK)                    : INT
+├── inventory_item_id (FK)     : INT            在庫ID
+├── user_id (FK)               : INT            ユーザーID
+├── transaction_type           : VARCHAR(16)    取引種別
+├── quantity_change            : INT            数量変動（+/-）
+├── quantity_after             : INT            変動後の数量
+├── notes                      : VARCHAR(128)   備考
+└── transaction_at             : DATETIME       取引日時
+    ├──→ inventory_items.id
+    └──→ users.id
+
+【スキャンログ】
+scan_logs
+├── id (PK)                    : INT
+├── rfid_tag_id (FK)           : INT            RFIDタグID
+├── location_id (FK)           : INT            スキャン場所ID
+├── user_id (FK)               : INT            ユーザーID
+├── device_name                : VARCHAR(64)    端末名
+├── rssi                       : FLOAT          受信信号強度（dBm）
+├── scan_type                  : VARCHAR(32)    スキャン種別
+└── scanned_at                 : DATETIME       スキャン日時
+    ├──→ rfid_tags.id
+    ├──→ locations.id
+    └──→ users.id
+
+【ユーザーマスタ】
+users
+├── id (PK)                    : INT
+├── username (UK)              : VARCHAR(64)    ユーザー名
+├── email                      : VARCHAR(128)   メールアドレス
+├── full_name                  : VARCHAR(64)    氏名
+├── role                       : VARCHAR(16)    権限
+├── device_name                : VARCHAR(64)    デフォルト端末名
+├── is_active                  : BOOLEAN        有効フラグ
+├── created_at                 : DATETIME       登録日時
+└── last_login_at              : DATETIME       最終ログイン日時
+
+================================================================================
+リレーションシップ
+================================================================================
+
+products (1) ────────< (N) rfid_tags
+  商品1件に対してRFIDタグは複数可
+
+products (1) ────────< (N) inventory_items
+  商品1件に対して在庫明細は複数可
+
+warehouses (1) ────────< (N) locations
+  倉庫1件に対してロケーションは複数可
+
+locations (1) ────────< (N) inventory_items
+  ロケーション1件に対して在庫明細は複数可
+
+rfid_tags (1) ────────┼────── (1) inventory_items
+  RFIDタグ1件に対して在庫明細は1件のみ（1対1）
+
+rfid_tags (1) ────────< (N) scan_logs
+  RFIDタグ1件に対してスキャンログは複数可
+
+inventory_items (1) ────────< (N) inventory_transactions
+  在庫明細1件に対してトランザクションは複数可
+
+users (1) ────────< (N) inventory_transactions
+  ユーザー1人に対してトランザクションは複数可
+
+users (1) ────────< (N) scan_logs
+  ユーザー1人に対してスキャンログは複数可
+
+================================================================================
+主なインデックス
+================================================================================
+
+products:
+  - PRIMARY KEY: id
+  - UNIQUE: sku
+  - INDEX: jan_code, category, is_active
+
+warehouses:
+  - PRIMARY KEY: id
+  - INDEX: name
+
+locations:
+  - PRIMARY KEY: id
+  - UNIQUE: code
+  - INDEX: warehouse_id
+
+rfid_tags:
+  - PRIMARY KEY: id
+  - UNIQUE: epc_id
+  - INDEX: product_id, last_scan_at
+
+inventory_items:
+  - PRIMARY KEY: id
+  - UNIQUE: rfid_tag_id
+  - INDEX: product_id, location_id, lot_number, expiry_date
+
+inventory_transactions:
+  - PRIMARY KEY: id
+  - INDEX: inventory_item_id, user_id, transaction_type, transaction_at
+
+scan_logs:
+  - PRIMARY KEY: id
+  - INDEX: rfid_tag_id, location_id, user_id, scanned_at
+
+users:
+  - PRIMARY KEY: id
+  - UNIQUE: username
+  - INDEX: email, role
+
+================================================================================
+取引種別（transaction_type）
+================================================================================
+  - IN     : 入荷
+  - OUT    : 出荷
+  - MOVE   : 移動
+  - ADJUST : 調整（棚卸時の差異修正など）
+
+================================================================================
+ユーザー権限（role）
+================================================================================
+  - ADMIN     : 管理者（全操作可能）
+  - OPERATOR  : オペレーター（入出庫操作可能）
+  - VIEWER    : 閲覧者（参照のみ）
+
+================================================================================
+作成日: 2025-01-XX
+バージョン: v2.0
+================================================================================
+

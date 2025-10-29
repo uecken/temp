@@ -1,0 +1,198 @@
+@startuml RFID在庫管理システムER図
+
+' タイトル
+title RFID在庫管理システム ER図\n一般的な在庫管理システム構成
+
+skinparam linetype ortho
+skinparam roundcorner 10
+skinparam shadowing true
+skinparam defaultFontSize 10
+
+' エンティティ定義
+entity "products" as products {
+  * **id** : INT <<PK, AI>>
+  --
+  * sku : VARCHAR(32) <<UQ>>
+  jan_code : VARCHAR(32)
+  * name : VARCHAR(128)
+  description : VARCHAR(256)
+  price : DECIMAL(10,2)
+  category : VARCHAR(32)
+  supplier : VARCHAR(64)
+  min_stock : INT
+  max_stock : INT
+  * is_active : BOOLEAN
+  * created_at : DATETIME
+  updated_at : DATETIME
+  ..
+  **説明** : 商品マスタ\nSKU、JANコード、価格情報
+}
+
+entity "warehouses" as warehouses {
+  * **id** : INT <<PK, AI>>
+  --
+  * name : VARCHAR(64)
+  address : VARCHAR(128)
+  phone : VARCHAR(32)
+  * is_active : BOOLEAN
+  * created_at : DATETIME
+  ..
+  **説明** : 倉庫マスタ\n複数倉庫に対応
+}
+
+entity "locations" as locations {
+  * **id** : INT <<PK, AI>>
+  --
+  * warehouse_id : INT <<FK>>
+  * code : VARCHAR(32) <<UQ>>
+  description : VARCHAR(128)
+  * is_active : BOOLEAN
+  * created_at : DATETIME
+  ..
+  **説明** : ロケーションマスタ\n倉庫内の保管場所
+}
+
+entity "rfid_tags" as rfid_tags {
+  * **id** : INT <<PK, AI>>
+  --
+  * product_id : INT <<FK>>
+  * epc_id : VARCHAR(96) <<UQ>>
+  tag_type : VARCHAR(32)
+  tag_date : DATETIME
+  * is_active : BOOLEAN
+  * created_at : DATETIME
+  last_scan_at : DATETIME
+  ..
+  **説明** : RFIDタグマスタ\nEPC ID管理
+}
+
+entity "inventory_items" as inventory_items {
+  * **id** : INT <<PK, AI>>
+  --
+  * product_id : INT <<FK>>
+  * location_id : INT <<FK>>
+  rfid_tag_id : INT <<FK, UQ>>
+  * quantity : INT
+  lot_number : VARCHAR(32)
+  expiry_date : DATE
+  received_at : DATETIME
+  * last_updated_at : DATETIME
+  ..
+  **説明** : 在庫明細\n実際の在庫情報
+}
+
+entity "inventory_transactions" as inv_trans {
+  * **id** : INT <<PK, AI>>
+  --
+  * inventory_item_id : INT <<FK>>
+  * user_id : INT <<FK>>
+  * transaction_type : VARCHAR(16)
+  * quantity_change : INT
+  * quantity_after : INT
+  notes : VARCHAR(128)
+  * transaction_at : DATETIME
+  ..
+  **説明** : 入出庫トランザクション\n監査証跡
+}
+
+entity "scan_logs" as scan_logs {
+  * **id** : INT <<PK, AI>>
+  --
+  * rfid_tag_id : INT <<FK>>
+  location_id : INT <<FK>>
+  user_id : INT <<FK>>
+  device_name : VARCHAR(64)
+  rssi : FLOAT
+  scan_type : VARCHAR(32)
+  * scanned_at : DATETIME
+  ..
+  **説明** : スキャンログ\n全スキャン履歴
+}
+
+entity "users" as users {
+  * **id** : INT <<PK, AI>>
+  --
+  * username : VARCHAR(64) <<UQ>>
+  email : VARCHAR(128)
+  full_name : VARCHAR(64)
+  * role : VARCHAR(16)
+  device_name : VARCHAR(64)
+  * is_active : BOOLEAN
+  * created_at : DATETIME
+  last_login_at : DATETIME
+  ..
+  **説明** : ユーザーマスタ\n権限管理
+}
+
+' リレーションシップ
+products ||--o{ rfid_tags : "1対多"
+products ||--o{ inventory_items : "1対多"
+warehouses ||--o{ locations : "1対多"
+locations ||--o{ inventory_items : "1対多"
+rfid_tags ||--|| inventory_items : "1対1"
+rfid_tags ||--o{ scan_logs : "1対多"
+inventory_items ||--o{ inv_trans : "1対多"
+users ||--o{ inv_trans : "1対多"
+users ||--o{ scan_logs : "1対多"
+
+' インデックス注釈
+note right of products
+  **インデックス:**
+  - UNIQUE: sku
+  - INDEX: jan_code, category
+  - INDEX: is_active
+end note
+
+note right of rfid_tags
+  **インデックス:**
+  - UNIQUE: epc_id
+  - INDEX: product_id
+  - INDEX: last_scan_at
+end note
+
+note right of inventory_items
+  **インデックス:**
+  - UNIQUE: rfid_tag_id
+  - INDEX: product_id
+  - INDEX: location_id
+  - INDEX: lot_number, expiry_date
+end note
+
+note right of inv_trans
+  **インデックス:**
+  - INDEX: inventory_item_id
+  - INDEX: user_id
+  - INDEX: transaction_type
+  - INDEX: transaction_at
+end note
+
+note right of scan_logs
+  **インデックス:**
+  - INDEX: rfid_tag_id
+  - INDEX: location_id
+  - INDEX: user_id
+  - INDEX: scanned_at
+end note
+
+' 脚注
+legend right
+  |= 記号 | 意味 |
+  | PK | Primary Key（主キー） |
+  | FK | Foreign Key（外部キー） |
+  | UQ | Unique（一意制約） |
+  | AI | Auto Increment |
+  
+  **主な取引種別:**
+  - IN: 入荷
+  - OUT: 出荷
+  - MOVE: 移動
+  - ADJUST: 調整
+  
+  **ユーザー権限:**
+  - ADMIN: 管理者
+  - OPERATOR: オペレーター
+  - VIEWER: 閲覧者
+endlegend
+
+@enduml
+
